@@ -70,3 +70,35 @@ def test_no_token_never_starts(monkeypatch):
     monkeypatch.delenv("HANDLE_HTTP_TOKEN", raising=False)
     with pytest.raises(SystemExit):
         remote.token_from_env()
+
+
+# A login from HANDLE_<STORE>_SESSION: the JSON a login file holds, kept as a host secret.
+
+SESSION = '{"email": "a@example.com", "session": {"cookie": "c"}}'
+
+
+def test_a_session_from_an_env_var(monkeypatch):
+    from handle_mcp import stores
+
+    monkeypatch.setenv("HANDLE_NEMLIG_SESSION", SESSION)
+    assert stores.load_login("nemlig") == {"email": "a@example.com", "session": {"cookie": "c"}}
+    assert stores.has_login("nemlig")
+
+
+def test_the_session_var_is_never_written(monkeypatch):
+    from handle_mcp import stores
+
+    monkeypatch.setenv("HANDLE_NEMLIG_SESSION", SESSION)
+    stores.save_session("nemlig", "a@example.com", {"cookie": "new"})
+    assert not (stores.CONFIG_DIR / "nemlig.json").exists()
+
+
+@pytest.mark.parametrize(
+    "raw", ["not json", "{}", '{"email": "a@example.com", "password": "never-here"}']
+)
+def test_a_bad_session_var_says_so(monkeypatch, raw):
+    from handle_mcp import stores
+
+    monkeypatch.setenv("HANDLE_NEMLIG_SESSION", raw)
+    with pytest.raises(stores.StoreError, match="HANDLE_NEMLIG_SESSION er ugyldig"):
+        stores.load_login("nemlig")

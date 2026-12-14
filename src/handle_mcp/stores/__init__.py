@@ -169,9 +169,25 @@ def has_login(store: str) -> bool:
 
 
 def _env(store: str) -> dict | None:
+    """HANDLE_<STORE>_EMAIL and _PASSWORD, or HANDLE_<STORE>_SESSION: the JSON a login file
+    holds, for a host that keeps it as a secret and has no disk to write (docs/remote.md)."""
     prefix = f"HANDLE_{store.upper()}_"
     email, password = os.environ.get(prefix + "EMAIL"), os.environ.get(prefix + "PASSWORD")
-    return {"email": email, "password": password} if email and password else None
+    if email and password:
+        return {"email": email, "password": password}
+    raw = os.environ.get(prefix + "SESSION", "").strip()
+    if not raw:
+        return None
+    try:
+        login = _parse(json.loads(raw))
+    except ValueError:
+        login = None
+    if login is None or "session" not in login:  # a password never goes in this variable
+        raise StoreError(
+            f"{prefix}SESSION er ugyldig. Sæt den til indholdet af {store}.json "
+            f"fra: handle-mcp login {store} --from-env"
+        )
+    return login
 
 
 def _leave_out(store: str) -> str:
@@ -186,7 +202,7 @@ def _leave_out(store: str) -> str:
 def load_login(store: str) -> dict:
     """A store's login: {"email", "session"} or {"email", "password"}. First found wins:
 
-    1. Env vars HANDLE_<STORE>_EMAIL and HANDLE_<STORE>_PASSWORD.
+    1. Env vars HANDLE_<STORE>_EMAIL and HANDLE_<STORE>_PASSWORD, or HANDLE_<STORE>_SESSION.
     2. The OS keychain (macOS Keychain, Windows Credential Locker, Secret Service),
        saved with `handle-mcp login <store>`. Recommended: encrypted at rest.
     3. ~/.config/handle-mcp/<store>.json, readable by its owner only (chmod 600).
