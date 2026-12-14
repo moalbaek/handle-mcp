@@ -1,0 +1,20 @@
+#!/bin/sh
+# `handle-login <store>` in the container's console (Azure portal, `docker exec -it`): asks for
+# email and password, logs in, and saves only the store's session in HANDLE_CONFIG_DIR (/data).
+# Short to type on a phone. The password lives in this process only and is never saved.
+store="$1"
+case "$store" in
+  nemlig|bilkatogo|rema1000) ;;
+  *) echo "Brug: handle-login nemlig | bilkatogo | rema1000"; exit 2 ;;
+esac
+var=$(echo "$store" | tr a-z A-Z)
+printf "Email til %s: " "$store"
+read -r email
+printf "Kodeord til %s (vises ikke): " "$store"
+trap 'stty echo 2>/dev/null' EXIT INT TERM
+stty -echo 2>/dev/null
+read -r password
+stty echo 2>/dev/null
+echo
+env "HANDLE_${var}_EMAIL=$email" "HANDLE_${var}_PASSWORD=$password" \
+  handle-mcp login "$store" --from-env

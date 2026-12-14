@@ -65,6 +65,25 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST https://handle.example.dk/mcp  
 
 The connector then shows up in the Claude app on your iPhone. Turn it on in a chat and ask: *"Hvad er på tilbud i denne uge?"* Keep the two write tools (`set_cart_quantities`, `add_recipe_to_cart`) on "ask before use" in the connector's tool permissions.
 
+## Azure Container Apps
+
+No machine at home: a Container App that scales to zero, so it costs nothing while idle, gives the HTTPS address itself (`https://<app>.<env>.<region>.azurecontainerapps.io/mcp`), with no domain or tunnel.
+
+- Image in Azure Container Registry (`az acr build`), pulled by a managed identity: no registry password.
+- `/data` on an Azure Files share mounted with `dir_mode=0700,file_mode=0600,uid=10001,gid=10001`, so the login files keep the modes the server demands.
+- `minReplicas: 0`, `maxReplicas: 1`: REMA 1000 renews its login every hour, and two replicas would race for the refresh token.
+- `HANDLE_HTTP_TOKEN` as a Container Apps secret.
+
+**Log in from a phone.** Open the Container App's console in the Azure portal (Monitoring → Console, `/bin/sh`) and type, per store:
+
+```sh
+handle-login nemlig
+```
+
+It asks for email and password and saves only the session on the share. The console needs a running replica: open `/healthz` first, or set the minimum to 1 while you log in.
+
+A host that keeps secrets but has no disk can instead put a login file's JSON in `HANDLE_<STORE>_SESSION`. It is never written back, so not for REMA 1000.
+
 ## Without a domain, to try it
 
 A quick tunnel gives a random `trycloudflare.com` address with no account. It changes on every start, so it is for a test only:
