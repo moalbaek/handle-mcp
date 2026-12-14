@@ -8,6 +8,7 @@
                                         For a headless machine or an AI agent with no terminal.
     handle-mcp logout nemlig            removes the login from the keychain and the file
     handle-mcp telemetry on|off|status  anonymous usage counts: off until you say yes (ADR 0014)
+    handle-mcp serve [--port P]         the tools over HTTP for the mobile apps (docs/remote.md)
 
 A store that needs a pickup store (REMA 1000) asks for it after the login, on this terminal.
 With --from-env, set HANDLE_<STORE>_STORE_ID (store ids, comma-separated) for the server.
@@ -27,7 +28,7 @@ from typing import Any
 
 from keyring.errors import KeyringError
 
-from handle_mcp import question, telemetry, tui
+from handle_mcp import question, remote, telemetry, tui
 from handle_mcp import stores as registry
 
 
@@ -45,6 +46,8 @@ def main(mcp: Any) -> None:
     if "--no-telemetry" in args:
         telemetry.disable()
         args.remove("--no-telemetry")
+    if args[:1] == ["serve"]:  # Streamable HTTP for a remote client (remote.py)
+        return remote.serve(mcp, args[1:])
     if args:  # `handle-mcp login <store>` from a terminal, not from an MCP client
         sys.exit(run(args))
     telemetry.start()

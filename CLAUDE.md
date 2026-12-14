@@ -1,6 +1,6 @@
 # handle-mcp
 
-A local MCP server (stdio) for Danish grocery stores with home delivery. Goal and roadmap: the README. Findings about the stores: `docs/research.md`. How to contribute: `CONTRIBUTING.md`.
+An MCP server (stdio, or Streamable HTTP with `handle-mcp serve`) for Danish grocery stores with home delivery. Goal and roadmap: the README. Findings about the stores: `docs/research.md`. How to contribute: `CONTRIBUTING.md`.
 
 ## Rules (never break)
 
@@ -20,6 +20,7 @@ src/handle_mcp/
   read_tools.py    the tools that read products, recipes, offers and nutrition; compare_basket
   cart_tools.py    the cart, delivery and order tools. Both register on app.mcp; nothing imports server.py
   cli.py           `handle-mcp` entry: stdio server or `login [<store>]` (logins into the OS keychain)
+  remote.py        `handle-mcp serve`: Streamable HTTP at /mcp behind a bearer token (ADR 0022), for the mobile apps
   compare.py       compare_basket: best product per item, one store's quote
   verdict.py       compare_basket: the cheapest store; a fee a store does not tell is never "included"
   candidates.py    the products per item the caller picks from, with flags

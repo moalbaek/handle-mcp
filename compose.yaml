@@ -1,0 +1,24 @@
+# handle-mcp behind a Cloudflare Tunnel: no open port, works behind CGNAT. See docs/remote.md.
+# .env next to this file holds HANDLE_HTTP_TOKEN and TUNNEL_TOKEN (never commit it).
+services:
+  handle:
+    build: .
+    restart: unless-stopped
+    environment:
+      HANDLE_HTTP_TOKEN: ${HANDLE_HTTP_TOKEN:?set HANDLE_HTTP_TOKEN in .env}
+      # Only the stores that deliver to you, e.g. nemlig,bilkatogo
+      HANDLE_STORES: ${HANDLE_STORES:-}
+    volumes:
+      - handle-data:/data
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      - handle
+
+volumes:
+  handle-data:

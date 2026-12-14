@@ -65,6 +65,8 @@ Claude Desktop (`claude_desktop_config.json`):
 }
 ```
 
+**On your phone.** The Claude mobile apps reach MCP servers over HTTPS only: see [remote](remote.md) for `handle-mcp serve`, Docker and a tunnel.
+
 **Updates.** `@latest` runs the newest release from PyPI at each start, so store fixes reach you by themselves. Want to choose when to update? Put a version instead of `latest` in every command, e.g. `handle-mcp@1.5.2`, and change it when you want ([ADR 0008](adr/0008-install-the-latest-release.md)).
 
 Then ask: *"We have 4,000 kr a month for food. Plan this week's meals."* The first time it asks who eats, what you like and which store. Open the store's website to check the cart, choose a time and pay.
