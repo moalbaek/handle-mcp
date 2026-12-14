@@ -1,0 +1,88 @@
+name: deploy-azure
+# Weekly: upstream main + this fork's feature/remote-http commits, tested, built in ACR and
+# rolled out to the Container App. Never pushes to git. A failure (a conflict, a red test)
+# stops before the deploy, GitHub emails the owner, and the app keeps its last good image.
+#
+# Two jobs on purpose: `test` runs upstream's code and its dependencies, and has no way to
+# get an Azure token. `deploy` can get one, and runs none of the repo's code: it only sends
+# the source to ACR, which builds it in Azure. Logs of a public repo are public, so the Azure
+# ids are secrets (masked in logs), not variables.
+on:
+  schedule:
+    - cron: "23 3 * * 1" # Mondays 03:23 UTC
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: deploy-azure
+env:
+  PATCH_BRANCH: feature/remote-http
+  RG: rg-handle-mcp
+  ACR: handlemcp1fbd5c
+  APP: handle-mcp
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      upstream: ${{ steps.src.outputs.upstream }}
+      patch: ${{ steps.src.outputs.patch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NJohansen/handle-mcp
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Put this fork's commits on upstream main
+        id: src
+        run: |
+          git config user.name deploy && git config user.email deploy@users.noreply.github.com
+          echo "upstream=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          git fetch "https://github.com/${GITHUB_REPOSITORY}" "$PATCH_BRANCH"
+          echo "patch=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+          git cherry-pick "$(git merge-base HEAD FETCH_HEAD)..FETCH_HEAD"
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - run: uv sync --python 3.12
+      - run: uv run ruff check .
+      - run: uv run pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: azure # Azure trusts only tokens from this environment (main only)
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: NJohansen/handle-mcp
+          ref: ${{ needs.test.outputs.upstream }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: The same source the test job tested
+        env:
+          UPSTREAM: ${{ needs.test.outputs.upstream }}
+          PATCH: ${{ needs.test.outputs.patch }}
+        run: |
+          git config user.name deploy && git config user.email deploy@users.noreply.github.com
+          git fetch "https://github.com/${GITHUB_REPOSITORY}" "$PATCH"
+          git cherry-pick "$(git merge-base HEAD "$PATCH")..$PATCH"
+          echo "TAG=up-${UPSTREAM::7}-${PATCH::7}" >> "$GITHUB_ENV"
+      - uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Build in ACR and roll out, unless the app already runs this version
+        run: |
+          image="$ACR.azurecr.io/handle-mcp:$TAG"
+          now=$(az containerapp show -g "$RG" -n "$APP" --query "properties.template.containers[0].image" -o tsv)
+          if [ "$now" = "$image" ]; then echo "Already running $TAG"; exit 0; fi
+          az acr build -r "$ACR" -t "handle-mcp:$TAG" .
+          az containerapp update -g "$RG" -n "$APP" --image "$image" -o none
+          fqdn=$(az containerapp show -g "$RG" -n "$APP" --query properties.configuration.ingress.fqdn -o tsv)
+          for i in 1 2 3 4 5 6; do curl -fsS --max-time 30 "https://$fqdn/healthz" >/dev/null && { echo "Running $TAG"; exit 0; }; sleep 10; done
+          echo "::error::$TAG deployed but the health check does not answer"; exit 1
