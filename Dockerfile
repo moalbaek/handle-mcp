@@ -8,7 +8,8 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-cache
-COPY --chmod=755 docker/handle-login /usr/local/bin/handle-login
+COPY docker/handle-login /usr/local/bin/handle-login
+RUN chmod 755 /usr/local/bin/handle-login
 
 # No OS keychain in a container: logins live as session files in the /data volume (chmod 600).
 # The "fail" backend makes the keychain say no at once, so `login <store>` without --from-env
